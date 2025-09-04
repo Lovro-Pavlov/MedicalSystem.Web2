@@ -1,0 +1,125 @@
+﻿@page "/patients/new"
+@page "/patients/edit/{Id:int}"
+@using MedicalSystem.Web.Helpers
+@inject MedicalSystem.Web.Services.PatientsApi Api
+@inject NavigationManager Nav
+@rendermode InteractiveServer
+
+<h3>@(Id == 0 ? "Novi pacijent" : "Uredi pacijenta")</h3>
+
+@if (serverErrors?.Count > 0)
+{
+    <div class="alert alert-danger">
+        <ul class="mb-0">
+            @foreach (var msg in serverErrors)
+            {
+                <li>@msg</li>
+            }
+        </ul>
+    </div>
+}
+
+<EditForm Model="model" OnValidSubmit="Save">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="row">
+        <div class="col-md-6">
+
+            <div class="mb-2">
+                <label class="form-label">Ime</label>
+                <InputText class="form-control" @bind-Value="model.Ime" />
+                <ValidationMessage For="() => model.Ime" />
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label">Prezime</label>
+                <InputText class="form-control" @bind-Value="model.Prezime" />
+                <ValidationMessage For="() => model.Prezime" />
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label">OIB</label>
+                <InputText class="form-control" @bind-Value="model.Oib" />
+                <ValidationMessage For="() => model.Oib" />
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label">Datum rođenja</label>
+                <InputDate class="form-control" @bind-Value="model.DatumRodenja" />
+                <ValidationMessage For="() => model.DatumRodenja" />
+            </div>
+
+            <div class="mb-2">
+                <label class="form-label">Spol</label>
+                <InputSelect class="form-select" @bind-Value="model.Spol">
+                    <option value="M">M</option>
+                    <option value="Z">Z</option>
+                    <option value="O">O</option>
+                </InputSelect>
+                <ValidationMessage For="() => model.Spol" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Broj pacijenta</label>
+                <InputText class="form-control" @bind-Value="model.BrojPacijenta" />
+                <ValidationMessage For="() => model.BrojPacijenta" />
+            </div>
+
+            <button class="btn btn-primary" type="submit" disabled="@isSaving">
+                @(isSaving ? "Spremanje..." : "Spremi")
+            </button>
+            <button class="btn btn-secondary ms-2" type="button" @onclick="NavigateBack">Natrag</button>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private MedicalSystem.Web.Models.Patient model = new()
+        {
+            DatumRodenja = DateTime.UtcNow.AddYears(-30).Date,
+            Spol = "M"
+        };
+
+    private bool isSaving;
+    private List<string>? serverErrors;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        serverErrors = null;
+        if (Id != 0)
+            model = await Api.GetByIdAsync(Id) ?? model;
+    }
+
+    private async Task Save()
+    {
+        serverErrors = null;
+        isSaving = true;
+
+        try
+        {
+            model.DatumRodenja = DateTime.SpecifyKind(model.DatumRodenja, DateTimeKind.Utc);
+
+            if (Id == 0) await Api.CreateAsync(model);
+            else await Api.UpdateAsync(model);
+
+            Nav.NavigateTo("/");
+        }
+        catch (ApiValidationException ex)
+        {
+            serverErrors = ex.ToMessages().ToList();
+        }
+        catch (Exception ex)
+        {
+            serverErrors = new() { ex.Message };
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void NavigateBack() => Nav.NavigateTo("/");
+}

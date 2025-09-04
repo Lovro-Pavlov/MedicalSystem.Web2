@@ -1,0 +1,83 @@
+﻿@using System.Globalization
+@code {
+    [Parameter] public Dictionary<string, double> Data { get; set; } = new();
+    [Parameter] public int TopN { get; set; } = 10;
+    [Parameter] public bool Desc { get; set; } = true;
+    private List<(string Gene, double Value)> _rows = new();
+
+    protected override void OnParametersSet()
+    {
+        var q = Data.Select(kv => (kv.Key, kv.Value));
+        q = Desc ? q.OrderByDescending(x => Math.Abs(x.Value)) : q.OrderBy(x => Math.Abs(x.Value));
+        _rows = q.Take(TopN).ToList();
+    }
+
+    private double MaxAbs => _rows.Count == 0 ? 1 : _rows.Max(r => Math.Abs(r.Value));
+    private string BarWidth(double v)
+        => $"{(Math.Abs(v) / (MaxAbs == 0 ? 1 : MaxAbs) * 100):0.##}%";
+}
+<div class="gene-chart">
+    @if (_rows.Count == 0)
+    {
+        <div class="text-muted">No genes to display.</div>
+    }
+    else
+    {
+        @foreach (var (gene, value) in _rows)
+        {
+            <div class="gene-row">
+                <div class="gene-label">@gene</div>
+                <div class="bar-wrap">
+                    <div class="bar @((value>=0) ? "pos" : "neg")" style="width:@BarWidth(value)"></div>
+                </div>
+                <div class="gene-val">@value.ToString("0.###", CultureInfo.InvariantCulture)</div>
+            </div>
+        }
+    }
+</div>
+
+<style>
+    .gene-chart {
+        width: 100%;
+        max-width: 720px;
+    }
+
+    .gene-row {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        margin: .25rem 0;
+    }
+
+    .gene-label {
+        width: 120px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .bar-wrap {
+        flex: 1;
+        background: #f2f2f2;
+        height: 10px;
+        border-radius: 5px;
+        overflow: hidden;
+    }
+
+    .bar {
+        height: 100%;
+    }
+
+        .bar.pos {
+            background: #4caf50;
+        }
+        .bar.neg {
+            background: #f44336;
+        }
+    .gene-val {
+        width: 70px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+</style>

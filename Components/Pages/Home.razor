@@ -1,0 +1,94 @@
+﻿@page "/"
+@inject NavigationManager Nav
+@inject IHttpClientFactory HttpClientFactory
+@rendermode InteractiveServer
+
+<h1 class="mb-3">Dobrodošli u medicinski sustav</h1>
+<p class="text-muted mb-4">
+  Odaberite jednu od opcija u nastavku.
+</p>
+
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="card h-100 shadow-sm">
+      <div class="card-body d-flex flex-column">
+        <h5 class="card-title">Pacijenti</h5>
+        <p class="card-text">
+          Pregled pacijenata, povijesti bolesti, pregleda, recepata i datoteka pregleda.
+        </p>
+        <div class="mt-auto">
+                    <button class="btn btn-primary" @onclick="NavigateToPatients">
+            Otvori pacijente
+          </button>
+        </div>
+      </div>
+      @if (ShowStatus)
+      {
+        <div class="card-footer bg-white">
+          <small>API (med): @RenderBadge(MedApiOk)</small>
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card h-100 shadow-sm">
+      <div class="card-body d-flex flex-column">
+        <h5 class="card-title">Onkologija</h5>
+        <p class="card-text">
+          Istražite onkološke kohorte i ekspresiju gena po pacijentu.
+        </p>
+        <div class="mt-auto">
+          <button class="btn btn-success" @onclick="NavigateToOncology">
+            Otvori onkologiju
+          </button>
+        </div>
+      </div>
+      @if (ShowStatus)
+      {
+        <div class="card-footer bg-white">
+          <small>API (onc): @RenderBadge(OncApiOk)</small>
+        </div>
+      }
+    </div>
+  </div>
+</div>
+
+@code {
+
+  private bool ShowStatus = false;
+
+  private bool? MedApiOk;
+  private bool? OncApiOk;
+
+  private string MedApiHealth = "https://localhost:7174/api/patients";
+  private string OncApiHealth = "https://localhost:7199/api/oncology/patients?cohort=BRCA";
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender || !ShowStatus) return;
+
+    var http = HttpClientFactory.CreateClient();
+    try { MedApiOk = (await http.GetAsync(MedApiHealth)).IsSuccessStatusCode; } catch { MedApiOk = false; }
+    try { OncApiOk = (await http.GetAsync(OncApiHealth)).IsSuccessStatusCode; } catch { OncApiOk = false; }
+    StateHasChanged();
+  }
+
+  private RenderFragment RenderBadge(bool? ok) => builder =>
+  {
+    var (cls, text) = ok switch
+    {
+      true => ("badge bg-success", "online"),
+      false => ("badge bg-danger", "offline"),
+      _ => ("badge bg-secondary", "n/a")
+    };
+    builder.OpenElement(0, "span");
+    builder.AddAttribute(1, "class", cls);
+    builder.AddContent(2, text);
+    builder.CloseElement();
+  };
+
+    private void NavigateToOncology() => Nav.NavigateTo("/oncology");
+    private void NavigateToPatients() => Nav.NavigateTo("/patients");
+
+}

@@ -1,0 +1,121 @@
+﻿@page "/oncology"
+@using MedicalSystem.Web.Components.Components
+@inject MedicalSystem.Web.Services.GeneExpressionsApi GeneApi
+@rendermode InteractiveServer
+
+<h3>Oncology explorer</h3>
+
+<div class="card p-3 mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-auto">
+      <label class="form-label">Cohort</label>
+      <input class="form-control" @bind="cohort" @bind:event="oninput" placeholder="e.g. BRCA" />
+    </div>
+    <div class="col-auto">
+      <label class="form-label d-block">&nbsp;</label>
+      <button class="btn btn-outline-primary" @onclick="LoadPatients" disabled="@loading">Load patients</button>
+    </div>
+    <div class="col-auto" hidden="@(!patientsLoaded)">
+      <label class="form-label">Patient</label>
+      <select class="form-select" @onchange="OnPatientChanged">
+        <option value="">-- select --</option>
+        @foreach (var p in patients)
+        {
+            <option value="@p" selected="@(p == selectedPatient)">@p</option>
+        }
+      </select>
+    </div>
+    <div class="col-auto" hidden="@(!patientsLoaded)">
+      <label class="form-label">Top N genes</label>
+      <input type="number" class="form-control" style="width:100px" @bind="topN" min="3" max="30" />
+    </div>
+  </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(error))
+{
+  <div class="alert alert-danger">@error</div>
+}
+
+@if (loading)
+{
+  <p>Loading…</p>
+}
+else if (doc is not null)
+{
+  <div class="card p-3 mb-3">
+    <h5 class="mb-2">@doc.PatientId (@doc.CancerCohort)</h5>
+    <div class="row">
+      <div class="col-md-3"><strong>Clinical Stage:</strong> @doc.ClinicalStage</div>
+      <div class="col-md-3"><strong>OS:</strong> @(doc.OS?.ToString() ?? "N/A")</div>
+      <div class="col-md-3"><strong>DSS:</strong> @(doc.DSS?.ToString() ?? "N/A")</div>
+      <div class="col-md-3"><strong>Doc Id:</strong> @doc.Id</div>
+    </div>
+  </div>
+
+  <GeneBarChart Data="doc.Genes" TopN="topN" />
+}
+
+@code {
+    private string cohort = "BRCA";
+    private List<string> patients = new();
+    private bool patientsLoaded;
+    private string? selectedPatient;
+
+    private MedicalSystem.Web.Models.GeneExpressionDoc? doc;
+    private bool loading;
+    private string? error;
+    private int topN = 10;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPatients();
+    }
+
+    private async Task LoadPatients()
+    {
+        try
+        {
+            error = null;
+            loading = true;
+            patients = await GeneApi.GetPatientIdsAsync(cohort);
+            patientsLoaded = true;
+            if (!string.IsNullOrEmpty(selectedPatient) && !patients.Contains(selectedPatient))
+                selectedPatient = null;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnPatientChanged(ChangeEventArgs e)
+    {
+        selectedPatient = e.Value?.ToString();
+        await LoadDoc();
+    }
+
+    private async Task LoadDoc()
+    {
+        if (string.IsNullOrWhiteSpace(selectedPatient)) { doc = null; StateHasChanged(); return; }
+
+        try
+        {
+            error = null;
+            loading = true;
+            doc = await GeneApi.GetGeneDocAsync(selectedPatient, cohort);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

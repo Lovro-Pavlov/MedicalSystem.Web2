@@ -1,0 +1,83 @@
+﻿@page "/patients"
+@using MedicalSystem.Web.Models
+@inject MedicalSystem.Web.Services.PatientsApi Api
+@inject NavigationManager Nav
+@rendermode InteractiveServer
+
+<h3>Pacijenti</h3>
+
+@if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger">@loadError</div>
+}
+
+<div class="row g-2 mb-3">
+    <div class="col-auto">
+        <input class="form-control" @bind="prezime" placeholder="Prezime..." />
+    </div>
+    <div class="col-auto">
+        <input class="form-control" @bind="oib" placeholder="OIB..." />
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-primary" @onclick="Load">Pretraži</button>
+        <a class="btn btn-secondary ms-2" href="@Api.ExportCsvUrl" target="_blank">Export CSV</a>
+        <button class="btn btn-success ms-2" @onclick="NavigateToNew">+ Novi</button>
+    </div>
+</div>
+
+@if (items is null)
+{
+    <p>Učitavanje...</p>
+}
+else if (items.Count == 0)
+{
+    <p>Nema podataka.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead><tr><th>Ime</th><th>Prezime</th><th>OIB</th><th>Broj</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var p in items)
+            {
+                <tr>
+                    <td>@p.Ime</td>
+                    <td>@p.Prezime</td>
+                    <td>@p.Oib</td>
+                    <td>@p.BrojPacijenta</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="()=>NavigateToDetails(p)">Detalji</button>
+                        <button class="btn btn-sm btn-outline-secondary me-1" @onclick="()=>NavigateToEdit(p)">Uredi</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="()=>Delete(p.Id)">Obriši</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<MedicalSystem.Web.Models.Patient>? items;
+    private string? prezime, oib;
+    private string? loadError;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            loadError = null;
+            items = await Api.GetAsync(prezime, oib);
+        }
+        catch (HttpRequestException ex)
+        {
+            loadError = $"Ne mogu se spojiti na API ({ex.Message}). Provjerite da je API pokrenut i 'Api:BaseUrl' ispravan.";
+            items = new();
+        }
+    }
+    private async Task Delete(int id) { await Api.DeleteAsync(id); await Load(); }
+    private void NavigateToNew() => Nav.NavigateTo("/patients/new");
+    private void NavigateToDetails(Patient p) => Nav.NavigateTo($"/patients/{p.Id}");
+    private void NavigateToEdit(Patient p) => Nav.NavigateTo($"/patients/edit/{p.Id}");
+}

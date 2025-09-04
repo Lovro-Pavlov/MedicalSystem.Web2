@@ -1,0 +1,403 @@
+﻿@page "/patients/{Id:int}"
+@using MedicalSystem.Web.Helpers
+@inject MedicalSystem.Web.Services.PatientsApi PatientsApi
+@inject MedicalSystem.Web.Services.MedicalHistoriesApi HistApi
+@inject MedicalSystem.Web.Services.ExaminationsApi ExamApi
+@inject MedicalSystem.Web.Services.PrescriptionsApi PrescriptionApi
+@inject MedicalSystem.Web.Services.ExaminationFilesApi FilesApi
+@rendermode InteractiveServer
+
+<h3>Detalji pacijenta</h3>
+
+@if (patient is null)
+{
+    <p>Učitavanje...</p>
+}
+else
+{
+    <div class="card mb-3 p-3">
+        <h5>@patient.Ime @patient.Prezime</h5>
+        <div>OIB: @patient.Oib</div>
+        <div>Datum rođenja: @patient.DatumRodenja.ToString("yyyy-MM-dd")</div>
+        <div>Spol: @patient.Spol</div>
+        <div>Broj pacijenta: @patient.BrojPacijenta</div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4">
+            <h5>Povijest bolesti</h5>
+
+            @if (histErrors?.Count > 0)
+            {
+                <div class="alert alert-danger py-2">
+                    <ul class="mb-0">
+                        @foreach (var msg in histErrors)
+                        {
+                            <li>@msg</li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            <button class="btn btn-sm btn-success mb-2" disabled="@(editingHistory is not null)" @onclick="()=>StartNewHistory()">+ Dodaj</button>
+            <ul class="list-group">
+                @if (editingHistory is not null)
+                {
+                    <li style="flex-wrap: wrap" class="list-group-item d-flex justify-content-between align-items-center">
+                        Naziv bolesti: <input class="form-control form-control-sm" style="max-width:260px" @bind-value="editingHistory.NazivBolesti" />
+                        Datum početka: <input class="form-control form-control-sm" type="date" @bind-value="editingHistory.DatumPocetka" />
+                        Datum završetka: <input class="form-control form-control-sm" type="date" @bind-value="editingHistory.DatumZavrsetka" />
+                        <span>
+                            <button class="btn btn-sm btn-outline-secondary me-1" @onclick="SaveHistory">Spremi</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="CancelHistoryAction">Cancel</button>
+                        </span>
+                    </li>
+                }
+                @foreach (var m in patient.PovijestiBolesti ?? new List<Models.MedicalHistory>())
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>@m.NazivBolesti (@m.DatumPocetka.ToString("yyyy-MM-dd") - @(m.DatumZavrsetka?.ToString("yyyy-MM-dd") ?? "akt."))</span>
+                        <span>
+                            <button class="btn btn-sm btn-outline-secondary me-1" @onclick="()=>EditHistory(m)">Uredi</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="()=>DeleteHistory(m.Id)">Obriši</button>
+                        </span>
+                    </li>
+                }
+            </ul>
+        </div>
+
+        <div class="col-md-4">
+            <h5>Pregledi</h5>
+
+            @if (examErrors?.Count > 0)
+            {
+                <div class="alert alert-danger py-2">
+                    <ul class="mb-0">
+                        @foreach (var msg in examErrors)
+                        {
+                            <li>@msg</li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            <button class="btn btn-sm btn-success mb-2" disabled="@(editingExam is not null)" @onclick="()=>StartNewExam()">+ Dodaj</button>
+            <ul class="list-group">
+                @if (editingExam is not null)
+                {
+                    <li style="flex-wrap: wrap" class="list-group-item d-flex justify-content-between align-items-center">
+                        Datum: <input class="form-control form-control-sm" type="date" @bind-value="editingExam.DatumPregleda" />
+                        Tip: <input class="form-control form-control-sm" style="max-width:160px" @bind-value="editingExam.Tip" />
+                        @if (editingExam.Id != 0)
+                        {
+                            <div class="mt-2">
+                                <InputFile OnChange="args=>OnUploadFiles(editingExam.Id, args)" multiple />
+                            </div>
+                        }
+                        <span>
+                            <button class="btn btn-sm btn-outline-secondary me-1" @onclick="SaveExam">Spremi</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="CancelExamAction">Cancel</button>
+                        </span>
+                    </li>
+                }
+                @foreach (var e in patient.Pregledi ?? new List<Models.Examination>())
+                {
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between">
+                            <strong>@e.Tip</strong>
+                            <span>@e.DatumPregleda.ToString("yyyy-MM-dd")</span>
+                        </div>
+
+                        @if (e.Datoteke?.Count > 0)
+                        {
+                            <div class="small mt-1">
+                                Datoteke:
+                                @foreach (var f in e.Datoteke)
+                                {
+                                    <div>
+                                        <a class="me-2" href="@f.PublicFilePath" target="_blank">@f.NazivDatoteke</a>
+                                        <span @onclick="()=>DeleteFile(f.Id)" style="color:red;">X</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        <div class="mt-2">
+                            <button class="btn btn-sm btn-outline-secondary me-1" @onclick="()=>EditExam(e)">Uredi</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="()=>DeleteExam(e.Id)">Obriši</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </div>
+
+        <div class="col-md-4">
+            <h5>Recepti</h5>
+
+            @if (rxErrors?.Count > 0)
+            {
+                <div class="alert alert-danger py-2">
+                    <ul class="mb-0">
+                        @foreach (var msg in rxErrors)
+                        {
+                            <li>@msg</li>
+                        }
+                    </ul>
+                </div>
+            }
+
+            <button class="btn btn-sm btn-success mb-2" @onclick="()=>StartNewPrescription()">+ Dodaj</button>
+            <ul class="list-group">
+                @if (editingPrescription is not null)
+                {
+                    <li style="flex-wrap: wrap" class="list-group-item d-flex justify-content-between align-items-center">
+                        Lijek: <input class="form-control form-control-sm" style="max-width:220px" @bind-value="editingPrescription.Lijek" />
+                        Doziranje: <input class="form-control form-control-sm" style="max-width:180px" @bind-value="editingPrescription.Doziranje" />
+                        Datum: <input class="form-control form-control-sm" type="date" @bind-value="editingPrescription.DatumIzdavanja" />
+                        <span>
+                            <button class="btn btn-sm btn-outline-secondary me-1" @onclick="SavePrescription">Spremi</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="CancelPrescriptionAction">Cancel</button>
+                        </span>
+                    </li>
+                }
+                @foreach (var r in patient.Recepti ?? new List<Models.Prescription>())
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span><strong>@r.Lijek</strong> — @r.Doziranje (@r.DatumIzdavanja.ToString("yyyy-MM-dd"))</span>
+                        <span>
+                            <button class="btn btn-sm btn-outline-secondary me-1" @onclick="()=>EditPrescription(r)">Uredi</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="()=>DeletePrescription(r.Id)">Obriši</button>
+                        </span>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(pageError))
+    {
+        <div class="alert alert-danger mt-3">@pageError</div>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    MedicalSystem.Web.Models.Patient? patient;
+
+    string? pageError;
+    List<string>? histErrors;
+    List<string>? examErrors;
+    List<string>? rxErrors;
+
+    protected override async Task OnParametersSetAsync() => await Reload();
+
+    private async Task Reload()
+    {
+        ClearErrors();
+        patient = await PatientsApi.GetByIdAsync(Id);
+    }
+
+    private void ClearErrors()
+    {
+        pageError = null;
+        histErrors = null;
+        examErrors = null;
+        rxErrors = null;
+    }
+
+    private MedicalSystem.Web.Models.MedicalHistory? editingHistory;
+
+    private void StartNewHistory()
+    {
+        ClearErrors();
+        editingHistory = new() { PatientId = Id, DatumPocetka = DateTime.UtcNow.Date };
+    }
+
+    private void EditHistory(MedicalSystem.Web.Models.MedicalHistory m)
+    {
+        ClearErrors();
+        patient!.PovijestiBolesti.Remove(m);
+        editingHistory = new() { Id = m.Id, PatientId = m.PatientId, NazivBolesti = m.NazivBolesti, DatumPocetka = m.DatumPocetka, DatumZavrsetka = m.DatumZavrsetka };
+    }
+
+    private async Task CancelHistoryAction()
+    {
+        ClearErrors();
+        editingHistory = null;
+        await Reload();
+    }
+
+    private async Task SaveHistory()
+    {
+        try
+        {
+            if (editingHistory is null) return;
+            if (editingHistory.Id == 0) await HistApi.CreateAsync(editingHistory);
+            else await HistApi.UpdateAsync(editingHistory);
+            editingHistory = null;
+            await Reload();
+        }
+        catch (ApiValidationException ex)
+        {
+            histErrors = ex.ToMessages().ToList();
+        }
+        catch (Exception ex)
+        {
+            pageError = ex.Message;
+        }
+    }
+
+    private async Task DeleteHistory(int id)
+    {
+        try
+        {
+            await HistApi.DeleteAsync(id);
+            await Reload();
+        }
+        catch (ApiValidationException ex) { histErrors = ex.ToMessages().ToList(); }
+        catch (Exception ex) { pageError = ex.Message; }
+    }
+
+    private MedicalSystem.Web.Models.Examination? editingExam;
+
+    private void StartNewExam()
+    {
+        ClearErrors();
+        editingExam = new() { PatientId = Id, DatumPregleda = DateTime.UtcNow.Date, Tip = MedicalSystem.Web.Models.ExaminationType.GP };
+    }
+
+    private void EditExam(MedicalSystem.Web.Models.Examination e)
+    {
+        ClearErrors();
+        patient!.Pregledi.Remove(e);
+        editingExam = new() { Id = e.Id, PatientId = e.PatientId, DatumPregleda = e.DatumPregleda, Tip = e.Tip };
+    }
+
+    private async Task CancelExamAction()
+    {
+        ClearErrors();
+        editingExam = null;
+        await Reload();
+    }
+
+    private async Task SaveExam()
+    {
+        try
+        {
+            if (editingExam is null) return;
+            if (editingExam.Id == 0) await ExamApi.CreateAsync(editingExam);
+            else await ExamApi.UpdateAsync(editingExam);
+            editingExam = null;
+            await Reload();
+        }
+        catch (ApiValidationException ex)
+        {
+            examErrors = ex.ToMessages().ToList();
+        }
+        catch (Exception ex)
+        {
+            pageError = ex.Message;
+        }
+    }
+
+    private async Task DeleteFile(int id)
+    {
+        try
+        {
+            await FilesApi.DeleteAsync(id);
+            await Reload();
+        }
+        catch (ApiValidationException ex) { examErrors = ex.ToMessages().ToList(); }
+        catch (Exception ex) { pageError = ex.Message; }
+    }
+
+    private async Task DeleteExam(int id)
+    {
+        try
+        {
+            await ExamApi.DeleteAsync(id);
+            await Reload();
+        }
+        catch (ApiValidationException ex) { examErrors = ex.ToMessages().ToList(); }
+        catch (Exception ex) { pageError = ex.Message; }
+    }
+
+    private async Task OnUploadFiles(int examId, InputFileChangeEventArgs e)
+    {
+        try
+        {
+            var files = new List<(Stream Stream, string FileName)>();
+            foreach (var file in e.GetMultipleFiles())
+            {
+                files.Add((file.OpenReadStream(long.MaxValue), file.Name));
+            }
+
+            var result = await FilesApi.UploadMultipleAsync(examId, files);
+
+            foreach (var (stream, _) in files)
+                await stream.DisposeAsync();
+
+            await CancelExamAction();
+        }
+        catch (ApiValidationException ex)
+        {
+            examErrors = ex.ToMessages().ToList();
+        }
+        catch (Exception ex)
+        {
+            pageError = ex.Message;
+        }
+    }
+
+    private MedicalSystem.Web.Models.Prescription? editingPrescription;
+
+    private void StartNewPrescription()
+    {
+        ClearErrors();
+        editingPrescription = new() { PatientId = Id, DatumIzdavanja = DateTime.UtcNow.Date };
+    }
+
+    private void EditPrescription(MedicalSystem.Web.Models.Prescription r)
+    {
+        ClearErrors();
+        patient!.Recepti.Remove(r);
+        editingPrescription = new() { Id = r.Id, PatientId = r.PatientId, Lijek = r.Lijek, Doziranje = r.Doziranje, DatumIzdavanja = r.DatumIzdavanja };
+    }
+
+    private async Task CancelPrescriptionAction()
+    {
+        ClearErrors();
+        editingPrescription = null;
+        await Reload();
+    }
+
+    private async Task SavePrescription()
+    {
+        try
+        {
+            if (editingPrescription is null) return;
+            if (editingPrescription.Id == 0) await PrescriptionApi.CreateAsync(editingPrescription);
+            else await PrescriptionApi.UpdateAsync(editingPrescription);
+            editingPrescription = null;
+            await Reload();
+        }
+        catch (ApiValidationException ex)
+        {
+            rxErrors = ex.ToMessages().ToList();
+        }
+        catch (Exception ex)
+        {
+            pageError = ex.Message;
+        }
+    }
+
+    private async Task DeletePrescription(int id)
+    {
+        try
+        {
+            await PrescriptionApi.DeleteAsync(id);
+            await Reload();
+        }
+        catch (ApiValidationException ex) { rxErrors = ex.ToMessages().ToList(); }
+        catch (Exception ex) { pageError = ex.Message; }
+    }
+}
